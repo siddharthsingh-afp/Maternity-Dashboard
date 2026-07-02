@@ -8,7 +8,6 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
   :root {
     --bg: #f7f5f0;
@@ -508,6 +507,30 @@
   .upload-status.show { display: block; }
   .upload-status.ok { color: var(--good); border-color: var(--good); }
   .upload-status.err { color: var(--accent); border-color: var(--accent); }
+
+  .manage-panel {
+    width: 100%;
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    margin-top: 12px;
+    padding: 18px 20px;
+  }
+  .manage-inner { max-width: 900px; }
+  .manage-head { display:flex; justify-content:space-between; align-items:center; margin-bottom: 4px; }
+  .close-x { background:none; border:none; font-size:22px; cursor:pointer; color:var(--ink-soft); padding:0 6px; }
+  .close-x:hover { color:var(--accent); }
+  .manage-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .manage-tbl th { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:0.06em; color:var(--ink-soft); }
+  .manage-tbl td { padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  .manage-tbl input[type="text"] { width:100%; }
+  .manage-tbl .row-status { font-size:11px; color:var(--ink-soft); margin-top:3px; }
+  .manage-tbl .row-status.ok { color:var(--good); }
+  .manage-tbl .row-status.err { color:var(--accent); }
+  .manage-add { display:flex; gap:8px; margin-top:12px; }
+  .manage-add input { flex:1; }
+  .rm-btn { background:transparent; color:var(--accent); border:1px solid var(--line); padding:6px 10px; border-radius:3px; cursor:pointer; font-size:12px; font-weight:600; }
+  .rm-btn:hover { background:var(--accent); color:white; border-color:var(--accent); }
 </style>
 </head>
 <body>
@@ -523,17 +546,39 @@
       <div class="control-group">
         <label for="hospital">Hospital</label>
         <select id="hospital">
-          <option value="kims_gachi">KIMS · Gachibowli</option>
-          <option value="olive">Olive Hospitals</option>
+          <option value="">— add hospitals below —</option>
         </select>
       </div>
       <div class="control-group">
-        <label for="excel-upload">Refresh Data</label>
-        <label for="excel-upload" class="upload-btn" id="upload-label">Upload Excel</label>
-        <input type="file" id="excel-upload" accept=".xlsx,.xls" style="display:none">
+        <label for="manage-btn">Data sources</label>
+        <button id="manage-btn" class="upload-btn" style="min-width:170px;">Manage hospitals</button>
       </div>
     </div>
     <div id="upload-status" class="upload-status"></div>
+    <div id="manage-panel" class="manage-panel" style="display:none;">
+      <div class="manage-inner">
+        <div class="manage-head">
+          <strong>Manage hospitals & sheets</strong>
+          <button id="manage-close" class="close-x" aria-label="Close">&times;</button>
+        </div>
+        <div class="caption" style="margin:6px 0 12px;">
+          Each hospital = one Google Sheet with tabs <code>Transaction Data</code>, <code>Onboarding Data</code>, <code>Packages</code> (optional). Share the sheet as <em>Anyone with the link · Viewer</em>.
+          Configuration lives in the URL after <code>#</code> — share the full URL to share the setup.
+        </div>
+        <table class="manage-tbl">
+          <thead><tr><th>Hospital name</th><th>Google Sheet URL</th><th style="width:80px;">&nbsp;</th></tr></thead>
+          <tbody id="manage-body"></tbody>
+        </table>
+        <div class="manage-add">
+          <input type="text" id="add-name" placeholder="Hospital name (e.g. KIMS Gachibowli)">
+          <input type="text" id="add-url" placeholder="Paste Google Sheet URL">
+          <button id="add-btn" class="upload-btn" style="min-width:80px;">Add</button>
+        </div>
+        <div style="margin-top:14px; display:flex; gap:8px; justify-content:flex-end;">
+          <button id="reload-all-btn" class="upload-btn" style="background:var(--accent); border-color:var(--accent);">Reload all data</button>
+        </div>
+      </div>
+    </div>
   </header>
 
   <div class="tabs">
@@ -617,125 +662,109 @@
   <!-- ============ PAGE 2: COMPARISON ============ -->
   <div class="page" id="page-compare">
 
-    <div class="compare-controls">
-      <div style="display:flex; gap:6px;">
-        <button class="preset-btn" data-preset="d7">Last 7 days</button>
-        <button class="preset-btn active" data-preset="d30">Last 30 days</button>
-        <button class="preset-btn" data-preset="d90">Last 90 days</button>
-        <button class="preset-btn" data-preset="all">All time</button>
-      </div>
-      <div class="control-group">
-        <label for="from">From</label>
-        <input type="date" id="from">
-      </div>
-      <div class="control-group">
-        <label for="to">To</label>
-        <input type="date" id="to">
-      </div>
+    <div style="margin-bottom:20px; color:var(--ink-soft); font-size:13px;">
+      Full lifetime metrics for <strong id="cmp-hospital-name" style="color:var(--ink);">—</strong> · pulled from the linked Google Sheet.
     </div>
 
-    <div class="mini-kpi">
-      <div class="m">
-        <div class="l">Onboardings</div>
-        <div class="v" id="c-onb">—</div>
-        <div class="d" id="c-onb-d">—</div>
-      </div>
-      <div class="m">
-        <div class="l">Transactions</div>
-        <div class="v" id="c-txn">—</div>
-        <div class="d" id="c-txn-d">—</div>
-      </div>
-      <div class="m">
-        <div class="l">Spend</div>
-        <div class="v" id="c-amt">—</div>
-        <div class="d" id="c-amt-d">—</div>
-      </div>
-      <div class="m">
-        <div class="l">Delivery IPDs</div>
-        <div class="v" id="c-ipd">—</div>
-        <div class="d" id="c-ipd-d">—</div>
-        <div class="d" id="c-ipd-edd" style="margin-top:3px; color:var(--ink); font-weight:600;">—</div>
-      </div>
-      <div class="m">
-        <div class="l">Packages Sold</div>
-        <div class="v" id="c-pkg">—</div>
-        <div class="d" id="c-pkg-d">—</div>
-      </div>
+    <div class="mini-kpi" id="cmp-kpi-grid">
+      <!-- Populated by renderCompare() -->
     </div>
 
-    <div class="grid-2">
-      <div class="card">
-        <h3>Transaction & spend trend</h3>
-        <div class="caption">Stacked T1 / T2 / T3 / Post transactions with spend overlay.</div>
-        <div class="chart-wrap"><canvas id="chart-trend"></canvas></div>
-      </div>
-      <div class="card">
-        <h3>Onboarding by trimester — trend</h3>
-        <div class="caption">Stacked T1 / T2 / T3 onboardings over the selected window.</div>
-        <div class="chart-wrap"><canvas id="chart-onboard"></canvas></div>
-      </div>
-    </div>
-
-    <div class="grid-2">
-      <div class="card">
-        <h3>Touchpoint × stage — range total</h3>
-        <div class="caption">Where wallet activity sits over the chosen window.</div>
-        <table class="tt">
+    <div class="grid-2" style="margin-top:20px;">
+      <div class="card" style="grid-column: 1 / -1;">
+        <h3>Average spend per transacting wallet · touchpoint</h3>
+        <div class="caption">Total spend in each category ÷ unique transacting wallets in that category (Total transacting wallets column uses the overall unique-transacting-wallet count).</div>
+        <table class="tt" style="margin-top:8px;">
           <thead>
             <tr>
-              <th>Touchpoint</th>
-              <th class="num">T1</th>
-              <th class="num">T2</th>
-              <th class="num">T3</th>
-              <th class="num">Post</th>
-              <th class="num">Txns</th>
-              <th class="num">Amount</th>
+              <th>Metric</th>
+              <th class="num">OPD</th>
+              <th class="num">Lab</th>
+              <th class="num">Pharmacy</th>
+              <th class="num">Package</th>
+              <th class="num" style="border-left:1px solid var(--line);">Overall</th>
             </tr>
           </thead>
-          <tbody id="ctp-body"></tbody>
-          <tfoot id="ctp-foot"></tfoot>
+          <tbody id="cmp-avg-cat-body"></tbody>
         </table>
       </div>
-      <div class="card">
-        <h3>Delivery IPDs vs ANC packages</h3>
-        <div class="caption">Outcomes across the window.</div>
-        <div class="chart-wrap"><canvas id="chart-ipd-pkg"></canvas></div>
+    </div>
+
+    <div class="grid-2" style="margin-top:20px;">
+      <div class="card" style="grid-column: 1 / -1;">
+        <h3>By transacting trimester (T1 / T2 / T3 / Post-EDD)</h3>
+        <div class="caption">Total spend, unique transacting wallets, avg per wallet, and avg per transaction for each pregnancy stage.</div>
+        <table class="tt" style="margin-top:8px;">
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th class="num">T1</th>
+              <th class="num">T2</th>
+              <th class="num">T3</th>
+              <th class="num">Post-EDD</th>
+              <th class="num" style="border-left:1px solid var(--line);">Total</th>
+            </tr>
+          </thead>
+          <tbody id="cmp-trim-body"></tbody>
+        </table>
       </div>
     </div>
 
-    <div class="grid-2">
+    <div class="grid-2" style="margin-top:20px;">
       <div class="card" style="grid-column: 1 / -1;">
-        <h3>Unique wallets that transacted</h3>
-        <div class="caption">Count of distinct mobile numbers that made any positive spend, broken down by touchpoint and post-delivery activity.</div>
-        <div class="wallet-cells" id="wallet-cells"></div>
-      </div>
-    </div>
-
-    <div class="grid-2">
-      <div class="card" style="grid-column: 1 / -1;">
-        <h3>Total spend by transacting trimester</h3>
-        <div class="caption">Total amount spent in each pregnancy stage. Excludes IPD and package transactions.</div>
-        <div class="wallet-cells" id="spend-stage-cells" style="grid-template-columns: repeat(4, 1fr);"></div>
-      </div>
-    </div>
-
-    <div class="grid-2">
-      <div class="card" style="grid-column: 1 / -1;">
-        <h3>Average spend per wallet · touchpoint × trimester</h3>
-        <div class="caption">Total spend ÷ unique wallets (by mobile) who transacted in that touchpoint and stage. Computed over the hospital's full data window. Hover any cell for total spend & wallet count.</div>
-        <table class="tt" style="margin-top: 8px;">
+        <h3>Average spend per transaction · touchpoint × trimester</h3>
+        <div class="caption">Category spend in each trimester ÷ transaction count in that cell.</div>
+        <table class="tt" style="margin-top:8px;">
           <thead>
             <tr>
               <th>Touchpoint</th>
               <th class="num">T1</th>
               <th class="num">T2</th>
               <th class="num">T3</th>
-              <th class="num">Post Delivery</th>
-              <th class="num" style="border-left:1px solid var(--line);">Overall avg</th>
+              <th class="num">Post-EDD</th>
+              <th class="num" style="border-left:1px solid var(--line);">All stages</th>
             </tr>
           </thead>
-          <tbody id="avg-spend-body"></tbody>
-          <tfoot id="avg-spend-foot"></tfoot>
+          <tbody id="cmp-avg-txn-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="grid-2" style="margin-top:20px;">
+      <div class="card" style="grid-column: 1 / -1;">
+        <h3>Total spend · touchpoint × trimester</h3>
+        <div class="caption">Full spend breakdown across all categories and stages.</div>
+        <table class="tt" style="margin-top:8px;">
+          <thead>
+            <tr>
+              <th>Touchpoint</th>
+              <th class="num">T1</th>
+              <th class="num">T2</th>
+              <th class="num">T3</th>
+              <th class="num">Post-EDD</th>
+              <th class="num" style="border-left:1px solid var(--line);">Total</th>
+            </tr>
+          </thead>
+          <tbody id="cmp-total-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="grid-2" style="margin-top:20px;">
+      <div class="card" style="grid-column: 1 / -1;">
+        <h3>By onboarding trimester (cohort behaviour)</h3>
+        <div class="caption">Total spend and average spend of wallets grouped by the trimester in which they were onboarded, regardless of when they transacted later.</div>
+        <table class="tt" style="margin-top:8px;">
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th class="num">Onboarded in T1</th>
+              <th class="num">Onboarded in T2</th>
+              <th class="num">Onboarded in T3</th>
+              <th class="num" style="border-left:1px solid var(--line);">All cohorts</th>
+            </tr>
+          </thead>
+          <tbody id="cmp-onbcohort-body"></tbody>
         </table>
       </div>
     </div>
@@ -855,24 +884,25 @@ function getDayData_OLIVE(date) {
 }
 
 function getDayData(hospital, date) {
-  if (hospital === 'kims_gachi') return getDayData_KIMS(date);
-  if (hospital === 'olive') return getDayData_OLIVE(date);
-  return null;
+  const src = HOSPITAL_DAILY && HOSPITAL_DAILY[hospital];
+  if (!src) return emptyDay();
+  const key = dateToISO(date);
+  const r = src[key];
+  return r ? expandRow(r) : emptyDay();
 }
 
 function getDateRange(hospital) {
-  // Derive from actual data for the active hospital (defaults to KIMS)
-  const src = (hospital === 'olive') ? OLIVE_DAILY : KIMS_DAILY;
+  const src = (HOSPITAL_DAILY && HOSPITAL_DAILY[hospital]) || {};
   const keys = Object.keys(src).sort();
-  const earliest = isoToDate(keys[0]);
-  const latest = isoToDate(keys[keys.length - 1]);
-  return {earliest, latest};
+  if (keys.length === 0) { const now = new Date(); return { earliest: now, latest: now }; }
+  return { earliest: isoToDate(keys[0]), latest: isoToDate(keys[keys.length-1]) };
 }
 
 /* ============== STATE ============== */
+let HOSPITAL_DAILY = {};
 const state = {
-  hospital: 'kims_gachi',
-  currentDay: getDateRange('kims_gachi').latest,  // most recent date with data
+  hospital: '',
+  currentDay: new Date(),
   rangeFrom: null,
   rangeTo: null
 };
@@ -968,569 +998,290 @@ function renderDaily() {
     </div>`).join('');
 }
 
-/* ============== RENDER PAGE 2 ============== */
-let charts = {};
-function destroyCharts() {
-  Object.values(charts).forEach(c => c && c.destroy());
-  charts = {};
-}
-
-function aggRange(hospital, from, to) {
-  const result = {
-    onb:{T1:0,T2:0,T3:0},
-    txn:{LAB:[0,0,0,0],OPD:[0,0,0,0],PHARM:[0,0,0,0]},
-    amt:{LAB:[0,0,0,0],OPD:[0,0,0,0],PHARM:[0,0,0,0]},
-    ipd:0, ipdAmt:0, pkg:0, pkgAmt:0,
-    days:[], dailyTxn:[], dailyAmt:[],
-    dailyOnbT1:[], dailyOnbT2:[], dailyOnbT3:[],
-    dailyTxnT1:[], dailyTxnT2:[], dailyTxnT3:[], dailyTxnPost:[]
-  };
-  const cur = new Date(from);
-  while (cur <= to) {
-    const d = getDayData(hospital, new Date(cur));
-    if (d) {
-      result.onb.T1 += d.onb.T1; result.onb.T2 += d.onb.T2; result.onb.T3 += d.onb.T3;
-      ['LAB','OPD','PHARM'].forEach(k => {
-        for (let i=0; i<4; i++) {
-          result.txn[k][i] += d.txn[k][i];
-          result.amt[k][i] += d.amt[k][i];
-        }
-      });
-      result.ipd += d.ipd;
-      result.ipdAmt += d.ipdAmt;
-      result.pkg += d.pkg;
-      result.pkgAmt += (d.pkgAmt || 0);
-      // Per-day txn totals  (txn arrays are [Post, T1, T2, T3])
-      const dPost = d.txn.LAB[0] + d.txn.OPD[0] + d.txn.PHARM[0];
-      const dT1   = d.txn.LAB[1] + d.txn.OPD[1] + d.txn.PHARM[1];
-      const dT2   = d.txn.LAB[2] + d.txn.OPD[2] + d.txn.PHARM[2];
-      const dT3   = d.txn.LAB[3] + d.txn.OPD[3] + d.txn.PHARM[3];
-      const dayTxn = dPost + dT1 + dT2 + dT3;
-      const dayAmt = ['LAB','OPD','PHARM'].reduce((s,k)=>s+d.amt[k].reduce((a,b)=>a+b,0),0);
-      result.days.push(dateToISO(new Date(cur)));
-      result.dailyTxn.push(dayTxn);
-      result.dailyAmt.push(dayAmt);
-      result.dailyOnbT1.push(d.onb.T1);
-      result.dailyOnbT2.push(d.onb.T2);
-      result.dailyOnbT3.push(d.onb.T3);
-      result.dailyTxnT1.push(dT1);
-      result.dailyTxnT2.push(dT2);
-      result.dailyTxnT3.push(dT3);
-      result.dailyTxnPost.push(dPost);
-    }
-    cur.setDate(cur.getDate() + 1);
-  }
-  return result;
-}
-
-function renderCompare() {
-  const from = isoToDate(document.getElementById('from').value);
-  const to = isoToDate(document.getElementById('to').value);
-  if (from > to) return;
-
-  const A = aggRange(state.hospital, from, to);
-  const totalTxn = ['LAB','OPD','PHARM'].reduce((s,k)=>s+A.txn[k].reduce((a,b)=>a+b,0),0);
-  const totalAmt = ['LAB','OPD','PHARM'].reduce((s,k)=>s+A.amt[k].reduce((a,b)=>a+b,0),0);
-  const totalOnb = A.onb.T1 + A.onb.T2 + A.onb.T3;
-
-  // Prior-period comparison: same length, ending day before `from`
-  const dayMs = 24*60*60*1000;
-  const len = Math.round((to - from)/dayMs) + 1;
-  const prevTo = new Date(from); prevTo.setDate(prevTo.getDate() - 1);
-  const prevFrom = new Date(prevTo); prevFrom.setDate(prevFrom.getDate() - (len-1));
-  const earliest = getDateRange(state.hospital).earliest;
-  let P = {onb:{T1:0,T2:0,T3:0}, ipd:0, pkg:0, totalTxn:0, totalAmt:0};
-  if (prevTo >= earliest) {
-    const Pa = aggRange(state.hospital, prevFrom < earliest ? earliest : prevFrom, prevTo);
-    P.onb = Pa.onb;
-    P.ipd = Pa.ipd;
-    P.pkg = Pa.pkg;
-    P.totalTxn = ['LAB','OPD','PHARM'].reduce((s,k)=>s+Pa.txn[k].reduce((a,b)=>a+b,0),0);
-    P.totalAmt = ['LAB','OPD','PHARM'].reduce((s,k)=>s+Pa.amt[k].reduce((a,b)=>a+b,0),0);
-  }
-  function deltaTxt(cur, prev) {
-    if (!prev) return {cls:'d', txt:'— vs prior'};
-    const pct = ((cur-prev)/prev)*100;
-    const cls = pct >= 1 ? 'd up' : (pct <= -1 ? 'd down' : 'd');
-    const sign = pct > 0 ? '+' : '';
-    const arr = pct >= 1 ? '▲' : (pct <= -1 ? '▼' : '◆');
-    return {cls, txt:`${arr} ${sign}${pct.toFixed(1)}% vs prior period`};
-  }
-
-  document.getElementById('c-onb').textContent = fmtNum(totalOnb);
-  document.getElementById('c-txn').textContent = fmtNum(totalTxn);
-  document.getElementById('c-amt').textContent = fmtINR(totalAmt);
-  document.getElementById('c-ipd').textContent = fmtNum(A.ipd) + (A.ipdAmt ? ` · ${fmtINR(A.ipdAmt)}` : '');
-  document.getElementById('c-pkg').textContent = fmtNum(A.pkg);
-
-  const d1 = deltaTxt(totalOnb, P.onb.T1+P.onb.T2+P.onb.T3);
-  document.getElementById('c-onb-d').className = d1.cls; document.getElementById('c-onb-d').textContent = d1.txt;
-  const d2 = deltaTxt(totalTxn, P.totalTxn);
-  document.getElementById('c-txn-d').className = d2.cls; document.getElementById('c-txn-d').textContent = d2.txt;
-  const d3 = deltaTxt(totalAmt, P.totalAmt);
-  document.getElementById('c-amt-d').className = d3.cls; document.getElementById('c-amt-d').textContent = d3.txt;
-  const d4 = deltaTxt(A.ipd, P.ipd);
-  document.getElementById('c-ipd-d').className = d4.cls; document.getElementById('c-ipd-d').textContent = d4.txt;
-  const eddCount = (EDD_PASSED && EDD_PASSED[state.hospital]) || 0;
-  document.getElementById('c-ipd-edd').textContent = `${fmtNum(eddCount)} EDDs passed (lifetime)`;
-  const d5 = deltaTxt(A.pkg, P.pkg);
-  document.getElementById('c-pkg-d').className = d5.cls; document.getElementById('c-pkg-d').textContent = d5.txt;
-
-  // Touchpoint table
-  const rows = [
-    {name:'OPD', cls:'pill-opd', d:A.txn.OPD, a:A.amt.OPD},
-    {name:'Lab', cls:'pill-lab', d:A.txn.LAB, a:A.amt.LAB},
-    {name:'Pharmacy', cls:'pill-pharm', d:A.txn.PHARM, a:A.amt.PHARM}
-  ];
-  document.getElementById('ctp-body').innerHTML = rows.map(r => {
-    const ttl = r.d[0]+r.d[1]+r.d[2]+r.d[3];
-    const amt = r.a[0]+r.a[1]+r.a[2]+r.a[3];
-    return `<tr>
-      <td><span class="pill ${r.cls}">${r.name}</span></td>
-      <td class="num">${fmtNum(r.d[1])}</td>
-      <td class="num">${fmtNum(r.d[2])}</td>
-      <td class="num">${fmtNum(r.d[3])}</td>
-      <td class="num">${fmtNum(r.d[0])}</td>
-      <td class="num">${fmtNum(ttl)}</td>
-      <td class="num">${fmtINR(amt)}</td>
-    </tr>`;
-  }).join('');
-  let totT1=0, totT2=0, totT3=0, totPost=0;
-  rows.forEach(r => { totPost+=r.d[0]; totT1+=r.d[1]; totT2+=r.d[2]; totT3+=r.d[3]; });
-  document.getElementById('ctp-foot').innerHTML = `<tr>
-    <td>Total</td>
-    <td class="num">${fmtNum(totT1)}</td>
-    <td class="num">${fmtNum(totT2)}</td>
-    <td class="num">${fmtNum(totT3)}</td>
-    <td class="num">${fmtNum(totPost)}</td>
-    <td class="num">${fmtNum(totalTxn)}</td>
-    <td class="num">${fmtINR(totalAmt)}</td>
-  </tr>`;
-
-  // Charts
-  destroyCharts();
-  Chart.defaults.font.family = "'Inter', sans-serif";
-  Chart.defaults.color = '#5a6072';
-  Chart.defaults.font.size = 11;
-
-  // Bucket daily into weekly/monthly if range is large, for cleaner trend
-  let labels = A.days;
-  let txnT1Series = A.dailyTxnT1, txnT2Series = A.dailyTxnT2,
-      txnT3Series = A.dailyTxnT3, txnPostSeries = A.dailyTxnPost;
-  let amtSeries = A.dailyAmt;
-  if (A.days.length > 45) {
-    const bucketSize = A.days.length > 180 ? 30 : 7;
-    labels = []; amtSeries = [];
-    txnT1Series = []; txnT2Series = []; txnT3Series = []; txnPostSeries = [];
-    for (let i = 0; i < A.days.length; i += bucketSize) {
-      labels.push(A.days[i]);
-      amtSeries.push(A.dailyAmt.slice(i, i+bucketSize).reduce((a,b)=>a+b,0));
-      txnT1Series.push(A.dailyTxnT1.slice(i, i+bucketSize).reduce((a,b)=>a+b,0));
-      txnT2Series.push(A.dailyTxnT2.slice(i, i+bucketSize).reduce((a,b)=>a+b,0));
-      txnT3Series.push(A.dailyTxnT3.slice(i, i+bucketSize).reduce((a,b)=>a+b,0));
-      txnPostSeries.push(A.dailyTxnPost.slice(i, i+bucketSize).reduce((a,b)=>a+b,0));
-    }
-  }
-
-  charts.trend = new Chart(document.getElementById('chart-trend'), {
-    type:'bar',
-    data:{
-      labels: labels,
-      datasets:[
-        {type:'bar', label:'T1', data:txnT1Series, backgroundColor:'#d4a849', borderRadius:2, stack:'txn', yAxisID:'y'},
-        {type:'bar', label:'T2', data:txnT2Series, backgroundColor:'#c1432a', borderRadius:2, stack:'txn', yAxisID:'y'},
-        {type:'bar', label:'T3', data:txnT3Series, backgroundColor:'#6b3f5c', borderRadius:2, stack:'txn', yAxisID:'y'},
-        {type:'bar', label:'Post', data:txnPostSeries, backgroundColor:'#2a6f6a', borderRadius:2, stack:'txn', yAxisID:'y'},
-        {type:'line', label:'Spend (₹)', data:amtSeries, borderColor:'#1a1d23', backgroundColor:'#1a1d23',
-         borderWidth:2, tension:0.3, pointRadius:2, yAxisID:'y1', order:0}
-      ]
-    },
-    options:{
-      responsive:true, maintainAspectRatio:false,
-      plugins:{
-        legend:{position:'bottom', labels:{boxWidth:10, padding:14}},
-        tooltip:{
-          mode:'index', intersect:false,
-          callbacks:{
-            footer:(items) => {
-              const barItems = items.filter(i => i.dataset.type === 'bar' || i.dataset.stack === 'txn');
-              const tot = barItems.reduce((s,i)=>s+i.parsed.y, 0);
-              return 'Total txns: ' + tot;
-            },
-            label:(ctx) => {
-              if (ctx.dataset.label === 'Spend (₹)') return `Spend: ${fmtINR(ctx.parsed.y)}`;
-              return `${ctx.dataset.label}: ${ctx.parsed.y}`;
-            }
-          }
-        }
-      },
-      scales:{
-        x:{stacked:true, grid:{display:false}, ticks:{maxTicksLimit:10}},
-        y:{stacked:true, position:'left', grid:{color:'#eee'}, ticks:{precision:0}, title:{display:true,text:'Txns',font:{size:10}}},
-        y1:{position:'right', grid:{display:false}, ticks:{callback:v=>fmtINR(v)}, title:{display:true,text:'Spend',font:{size:10}}}
-      }
-    }
-  });
-
-  // Stacked onboarding bars over time (same bucketing as trend chart)
-  let onbLabels = A.days;
-  let onbT1Series = A.dailyOnbT1, onbT2Series = A.dailyOnbT2, onbT3Series = A.dailyOnbT3;
-  if (A.days.length > 45) {
-    const bucketSize = A.days.length > 180 ? 30 : 7;
-    onbLabels = []; onbT1Series = []; onbT2Series = []; onbT3Series = [];
-    for (let i = 0; i < A.days.length; i += bucketSize) {
-      onbLabels.push(A.days[i]);
-      onbT1Series.push(A.dailyOnbT1.slice(i, i+bucketSize).reduce((a,b)=>a+b,0));
-      onbT2Series.push(A.dailyOnbT2.slice(i, i+bucketSize).reduce((a,b)=>a+b,0));
-      onbT3Series.push(A.dailyOnbT3.slice(i, i+bucketSize).reduce((a,b)=>a+b,0));
-    }
-  }
-
-  charts.onboard = new Chart(document.getElementById('chart-onboard'), {
-    type:'bar',
-    data:{
-      labels: onbLabels,
-      datasets:[
-        {label:'T1', data:onbT1Series, backgroundColor:'#d4a849', borderRadius:2, stack:'onb'},
-        {label:'T2', data:onbT2Series, backgroundColor:'#c1432a', borderRadius:2, stack:'onb'},
-        {label:'T3', data:onbT3Series, backgroundColor:'#6b3f5c', borderRadius:2, stack:'onb'}
-      ]
-    },
-    options:{
-      responsive:true, maintainAspectRatio:false,
-      plugins:{
-        legend:{position:'bottom', labels:{boxWidth:10, padding:14}},
-        tooltip:{
-          mode:'index', intersect:false,
-          callbacks:{
-            footer:(items) => {
-              const tot = items.reduce((s,i)=>s+i.parsed.y, 0);
-              return 'Total: ' + tot;
-            }
-          }
-        }
-      },
-      scales:{
-        x:{stacked:true, grid:{display:false}, ticks:{maxTicksLimit:10}},
-        y:{stacked:true, grid:{color:'#eee'}, ticks:{precision:0}, title:{display:true,text:'Onboardings',font:{size:10}}}
-      }
-    }
-  });
-
-  charts.ipdPkg = new Chart(document.getElementById('chart-ipd-pkg'), {
-    type:'bar',
-    data:{
-      labels:['Delivery IPDs','ANC Packages'],
-      datasets:[{data:[A.ipd, A.pkg], backgroundColor:['#c1432a','#2f7a4f'], borderRadius:2, barThickness:60}]
-    },
-    options:{
-      responsive:true, maintainAspectRatio:false,
-      plugins:{legend:{display:false},
-        tooltip:{callbacks:{label:c => c.label === 'Delivery IPDs' ? `${c.parsed.y} customers · ${fmtINR(A.ipdAmt)}` : `${c.parsed.y} packages · ${fmtINR(A.pkgAmt || 0)}`}}},
-      scales:{x:{grid:{display:false}}, y:{grid:{color:'#eee'}, ticks:{precision:0}, beginAtZero:true}}
-    }
-  });
-
-  renderUniqueWallets();
-  renderSpendByStage();
-  renderAvgSpendTable();
-}
-
-
-
-
-
-function renderSpendByStage() {
-  const data = SPEND_BY_STAGE[state.hospital];
-  const host = document.getElementById('spend-stage-cells');
-  if (!data || !host) { if (host) host.innerHTML = ''; return; }
-  const total = (data.T1||0) + (data.T2||0) + (data.T3||0) + (data.Post||0);
-  const pct = (n) => total ? ((n/total)*100).toFixed(0) + '%' : '\u2014';
-  const cells = [
-    {k:'wc-all',   lbl:'T1 Spending',   v:data.T1   || 0, color:'#d4a849'},
-    {k:'wc-all',   lbl:'T2 Spending',   v:data.T2   || 0, color:'#c1432a'},
-    {k:'wc-all',   lbl:'T3 Spending',   v:data.T3   || 0, color:'#6b3f5c'},
-    {k:'wc-all',   lbl:'Post Delivery', v:data.Post || 0, color:'#2a6f6a'}
-  ];
-  host.innerHTML = cells.map(c => `
-    <div class="wallet-cell" style="border-left-color:${c.color};">
-      <div class="lbl">${c.lbl}</div>
-      <div class="val">${fmtINR(c.v)}</div>
-      <div class="sub">${pct(c.v)} of total spend</div>
-    </div>`).join('');
-}
-
-function renderUniqueWallets() {
-  const data = UNIQUE_WALLETS[state.hospital];
-  const host = document.getElementById('wallet-cells');
-  if (!data || !host) { if (host) host.innerHTML = ''; return; }
-  const overall = data.overall || 0;
-  const pct = (n) => overall ? ((n/overall)*100).toFixed(0) + '%' : '\u2014';
-  const cells = [
-    {k:'wc-all',   lbl:'Overall (any spend)', v:data.overall, sub:'unique mobiles'},
-    {k:'wc-opd',   lbl:'OPD',                  v:data.OPD,     sub:`${pct(data.OPD)} of overall`},
-    {k:'wc-lab',   lbl:'Lab',                  v:data.LAB,     sub:`${pct(data.LAB)} of overall`},
-    {k:'wc-pharm', lbl:'Pharmacy',             v:data.PHARM,   sub:`${pct(data.PHARM)} of overall`},
-    {k:'wc-post',  lbl:'Post Delivery',        v:data.Post,    sub:`${pct(data.Post)} of overall`}
-  ];
-  host.innerHTML = cells.map(c => `
-    <div class="wallet-cell ${c.k}">
-      <div class="lbl">${c.lbl}</div>
-      <div class="val">${fmtNum(c.v)}</div>
-      <div class="sub">${c.sub}</div>
-    </div>`).join('');
-}
-
-function renderAvgSpendTable() {
-  const data = AVG_SPEND_DATA[state.hospital];
-  const tbody = document.getElementById('avg-spend-body');
-  const tfoot = document.getElementById('avg-spend-foot');
-  if (!data || !tbody) {
-    if (tbody) tbody.innerHTML = '';
-    if (tfoot) tfoot.innerHTML = '';
-    return;
-  }
-  const buckets = [
-    {key:'OPD',   label:'OPD',      cls:'pill-opd'},
-    {key:'LAB',   label:'Lab',      cls:'pill-lab'},
-    {key:'PHARM', label:'Pharmacy', cls:'pill-pharm'}
-  ];
-  const stages = ['T1','T2','T3','Post'];
-  let bodyHtml = '';
-  buckets.forEach(b => {
-    const row = data[b.key];
-    if (!row) return;
-    let totSpend = 0;
-    let maxWallets = 0;
-    let cells = stages.map(s => {
-      const v = row[s] || {total:0, wallets:0, avg:0};
-      totSpend += v.total;
-      if (v.wallets > maxWallets) maxWallets = v.wallets;
-      const title = `Total ${fmtINR(v.total)} \u00b7 ${v.wallets} wallet${v.wallets===1?'':'s'}`;
-      const cellVal = v.avg ? fmtINR(v.avg) : '\u2014';
-      return `<td class="num" title="${title}">${cellVal}</td>`;
-    }).join('');
-    const overallAvg = maxWallets ? Math.round(totSpend / maxWallets) : 0;
-    const overallTitle = `Total ${fmtINR(totSpend)} \u00b7 ${maxWallets} unique wallets`;
-    bodyHtml += `<tr>
-      <td><span class="pill ${b.cls}">${b.label}</span></td>
-      ${cells}
-      <td class="num" title="${overallTitle}" style="border-left:1px solid var(--line); font-weight:600;">${fmtINR(overallAvg)}</td>
-    </tr>`;
-  });
-  tbody.innerHTML = bodyHtml;
-
-  // Footer row
-  let footCells = '';
-  let grandTotal = 0;
-  let grandMaxW = 0;
-  stages.forEach(s => {
-    let st = 0;
-    let stMaxW = 0;
-    buckets.forEach(b => {
-      const v = (data[b.key]||{})[s] || {total:0,wallets:0};
-      st += v.total;
-      if (v.wallets > stMaxW) stMaxW = v.wallets;
-    });
-    grandTotal += st;
-    if (stMaxW > grandMaxW) grandMaxW = stMaxW;
-    const stAvg = stMaxW ? Math.round(st/stMaxW) : 0;
-    footCells += `<td class="num" title="Total ${fmtINR(st)} \u00b7 ${stMaxW} unique wallets">${fmtINR(stAvg)}</td>`;
-  });
-  const grandAvg = grandMaxW ? Math.round(grandTotal/grandMaxW) : 0;
-  tfoot.innerHTML = `<tr>
-    <td>All touchpoints</td>
-    ${footCells}
-    <td class="num" style="border-left:1px solid var(--line); font-weight:700;" title="Total ${fmtINR(grandTotal)} \u00b7 ${grandMaxW} unique wallets">${fmtINR(grandAvg)}</td>
-  </tr>`;
-}
-
-/* ============== EVENTS ============== */
-
-document.querySelectorAll('.tab').forEach(t => {
-  t.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
-    document.querySelectorAll('.page').forEach(x => x.classList.remove('active'));
-    t.classList.add('active');
-    document.getElementById('page-' + t.dataset.page).classList.add('active');
-    if (t.dataset.page === 'compare') renderCompare();
-  });
-});
-
-document.getElementById('hospital').addEventListener('change', (e) => {
-  state.hospital = e.target.value;
-  // Refresh date bounds & defaults for new hospital
-  applyHospitalBounds();
-  renderDaily();
-  if (document.getElementById('page-compare').classList.contains('active')) renderCompare();
-});
-
-document.getElementById('day-picker').addEventListener('change', (e) => {
-  state.currentDay = isoToDate(e.target.value);
-  renderDaily();
-});
-
-document.getElementById('prev-day').addEventListener('click', () => {
-  const earliest = getDateRange(state.hospital).earliest;
-  const nd = new Date(state.currentDay); nd.setDate(nd.getDate() - 1);
-  if (nd >= earliest) { state.currentDay = nd; renderDaily(); }
-});
-document.getElementById('next-day').addEventListener('click', () => {
-  const latest = getDateRange(state.hospital).latest;
-  const nd = new Date(state.currentDay); nd.setDate(nd.getDate() + 1);
-  if (nd <= latest) { state.currentDay = nd; renderDaily(); }
-});
-
-document.querySelectorAll('.preset-btn').forEach(b => {
-  b.addEventListener('click', () => {
-    document.querySelectorAll('.preset-btn').forEach(x => x.classList.remove('active'));
-    b.classList.add('active');
-    const p = b.dataset.preset;
-    const {earliest, latest} = getDateRange(state.hospital);
-    let from = new Date(latest), to = new Date(latest);
-    if (p === 'd7') from.setDate(from.getDate() - 6);
-    if (p === 'd30') from.setDate(from.getDate() - 29);
-    if (p === 'd90') from.setDate(from.getDate() - 89);
-    if (p === 'all') from = new Date(earliest);
-    if (from < earliest) from = new Date(earliest);
-    document.getElementById('from').value = dateToISO(from);
-    document.getElementById('to').value = dateToISO(to);
-    renderCompare();
-  });
-});
-
-document.getElementById('from').addEventListener('change', () => {
-  document.querySelectorAll('.preset-btn').forEach(x => x.classList.remove('active'));
-  renderCompare();
-});
-document.getElementById('to').addEventListener('change', () => {
-  document.querySelectorAll('.preset-btn').forEach(x => x.classList.remove('active'));
-  renderCompare();
-});
-
 /* ============== INIT ============== */
 
 // Apply date input bounds for the active hospital, and reset values if out of range
 function applyHospitalBounds() {
   const {earliest, latest} = getDateRange(state.hospital);
   const dp = document.getElementById('day-picker');
-  dp.min = dateToISO(earliest); dp.max = dateToISO(latest);
-  const fromInp = document.getElementById('from');
-  const toInp = document.getElementById('to');
-  fromInp.min = dateToISO(earliest); fromInp.max = dateToISO(latest);
-  toInp.min = dateToISO(earliest); toInp.max = dateToISO(latest);
-
-  // Clamp/default the day to a date that exists for this hospital
+  if (dp) { dp.min = dateToISO(earliest); dp.max = dateToISO(latest); }
   if (state.currentDay < earliest || state.currentDay > latest) {
     state.currentDay = latest;
   }
-  // Default range = last 30 days within this hospital's window
-  const def30 = new Date(latest); def30.setDate(def30.getDate() - 29);
-  const fromClamped = def30 < earliest ? new Date(earliest) : def30;
-  fromInp.value = dateToISO(fromClamped);
-  toInp.value = dateToISO(latest);
-  // Reset preset to "30 days"
-  document.querySelectorAll('.preset-btn').forEach(x => x.classList.remove('active'));
-  const d30 = document.querySelector('.preset-btn[data-preset="d30"]');
-  if (d30) d30.classList.add('active');
 }
 
 
-/* ============== EXCEL UPLOAD & AGGREGATION ============== */
-/*
-   Parses uploaded workbook and rebuilds all data globals:
-   - KIMS_DAILY, OLIVE_DAILY, and any additional hospital DAILY dicts (stored in HOSPITAL_DAILY)
-   - AVG_SPEND_DATA, UNIQUE_WALLETS, SPEND_BY_STAGE, EDD_PASSED
-   - HOSP_NAMES dropdown
 
-   Row format per date (same as original):
-     [0-2]   onboarding T1,T2,T3
-     [3-6]   LAB count  T1,T2,T3,Post
-     [7-10]  OPD count  T1,T2,T3,Post
-     [11-14] PHARM count T1,T2,T3,Post
-     [15-18] LAB amt
-     [19-22] OPD amt
-     [23-26] PHARM amt
-     [27] ipd count, [28] ipdAmt, [29] pkg count, [30] pkgAmt
-*/
 
-// Registry of per-hospital daily dicts (keyed by hospital slug).
-// Pre-seed with the built-in KIMS + Olive so nothing breaks before upload.
-let HOSPITAL_DAILY = { kims_gachi: KIMS_DAILY, olive: OLIVE_DAILY };
 
-function slugify(name) {
-  return String(name || '').toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '') || 'unknown';
-}
 
-function prettyHospName(name) {
-  // Simple title-case-ish preserver
-  const s = String(name || '').trim().toLowerCase();
-  return s.split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
-}
+/* ============== RENDER PAGE 2 (Comparison / Hospital Metrics) ============== */
+// HOSP_METRICS[slug] = {
+//   onboardings, transactingCards, txnCount, otherSpend (OPD+LAB+PHARM+PKG), ipdSpend,
+//   ipdUnique, eddPassed, packagesSold,
+//   catSpend: {OPD,LAB,PHARM,PKG}, catWallets: {OPD,LAB,PHARM,PKG:Set},
+//   trimSpend: {T1,T2,T3,Post}, trimWallets: {T1,T2,T3,Post:Set}, trimTxns:{T1,T2,T3,Post},
+//   catTrimSpend[cat][trim], catTrimTxns[cat][trim],
+//   onbCohortSpend: {T1,T2,T3}, onbCohortWallets: {T1,T2,T3:Set}
+// }
+let HOSP_METRICS = {};
 
-// Parse a date-ish cell (string, Date, or Excel serial already converted by SheetJS with cellDates:true)
-function toISODate(v) {
-  if (!v) return null;
-  if (v instanceof Date) {
-    const y = v.getFullYear();
-    const m = String(v.getMonth()+1).padStart(2,'0');
-    const d = String(v.getDate()).padStart(2,'0');
-    return `${y}-${m}-${d}`;
+function renderCompare() {
+  const slug = state.hospital;
+  const M = HOSP_METRICS[slug];
+  const nameEl = document.getElementById('cmp-hospital-name');
+  if (nameEl) nameEl.textContent = HOSP_NAMES[slug] || slug;
+
+  if (!M) {
+    document.getElementById('cmp-kpi-grid').innerHTML =
+      '<div class="m" style="grid-column:1/-1;"><div class="l">No data</div><div class="v">—</div><div class="d">Load a Google Sheet to see metrics.</div></div>';
+    ['cmp-avg-cat-body','cmp-trim-body','cmp-avg-txn-body','cmp-total-body','cmp-onbcohort-body']
+      .forEach(id => { const el=document.getElementById(id); if(el) el.innerHTML=''; });
+    return;
   }
-  const s = String(v).trim();
-  // Try ISO or "YYYY-MM-DD HH:MM:SS"
-  const m1 = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (m1) return `${m1[1]}-${m1[2]}-${m1[3]}`;
-  // Try DD/MM/YYYY or DD-MM-YYYY
-  const m2 = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
-  if (m2) return `${m2[3]}-${String(m2[2]).padStart(2,'0')}-${String(m2[1]).padStart(2,'0')}`;
-  const d = new Date(s);
-  if (!isNaN(d)) {
-    const y = d.getFullYear();
-    const m = String(d.getMonth()+1).padStart(2,'0');
-    const dd = String(d.getDate()).padStart(2,'0');
-    return `${y}-${m}-${dd}`;
-  }
-  return null;
+
+  const totalSpendAll = M.catSpend.OPD + M.catSpend.LAB + M.catSpend.PHARM + M.catSpend.PKG;
+  const avgPerTransactingWallet = M.transactingCards > 0 ? totalSpendAll / M.transactingCards : 0;
+  const avgIPD = M.ipdUnique > 0 ? M.ipdSpend / M.ipdUnique : 0;
+
+  // ---- KPI GRID (headline metrics 1-8) ----
+  const kpis = [
+    { l:'Onboardings',            v: fmtNum(M.onboardings),      d:`${fmtNum(M.transactingCards)} transacting cards` },
+    { l:'Number of transactions', v: fmtNum(M.txnCount),         d:`across OPD, Lab, Pharmacy` },
+    { l:'OPD + Lab + Pharm + Pkg spend', v: fmtINR(totalSpendAll), d:`excludes IPD` },
+    { l:'IPD spend',              v: fmtINR(M.ipdSpend),         d:`${fmtNum(M.ipdUnique)} unique delivery IPDs` },
+    { l:'Total delivery IPDs',    v: fmtNum(M.ipdUnique),        d:`by unique mobile number` },
+    { l:'EDDs passed',            v: fmtNum(M.eddPassed),        d:`lifetime` },
+    { l:'Packages sold',          v: fmtNum(M.packagesSold),     d: M.catSpend.PKG ? `${fmtINR(M.catSpend.PKG)} revenue` : `no packages` },
+    { l:'Avg spend / transacting wallet', v: fmtINR(avgPerTransactingWallet), d:`total spend ÷ ${fmtNum(M.transactingCards)}` }
+  ];
+  document.getElementById('cmp-kpi-grid').innerHTML = kpis.map(k =>
+    `<div class="m"><div class="l">${k.l}</div><div class="v">${k.v}</div><div class="d">${k.d}</div></div>`
+  ).join('');
+
+  // ---- Avg spend per transacting wallet · touchpoint ----
+  // For each category: total category spend ÷ unique wallets that transacted in that category.
+  // The last "Overall" column is total spend ÷ overall transacting wallets.
+  const cats = ['OPD','LAB','PHARM','PKG'];
+  const catAvg = {};
+  cats.forEach(c => {
+    const w = M.catWallets[c].size;
+    catAvg[c] = w > 0 ? M.catSpend[c] / w : 0;
+  });
+  document.getElementById('cmp-avg-cat-body').innerHTML = `
+    <tr>
+      <td>Total spend</td>
+      <td class="num">${fmtINR(M.catSpend.OPD)}</td>
+      <td class="num">${fmtINR(M.catSpend.LAB)}</td>
+      <td class="num">${fmtINR(M.catSpend.PHARM)}</td>
+      <td class="num">${fmtINR(M.catSpend.PKG)}</td>
+      <td class="num" style="border-left:1px solid var(--line);">${fmtINR(totalSpendAll)}</td>
+    </tr>
+    <tr>
+      <td>Transacting wallets</td>
+      <td class="num">${fmtNum(M.catWallets.OPD.size)}</td>
+      <td class="num">${fmtNum(M.catWallets.LAB.size)}</td>
+      <td class="num">${fmtNum(M.catWallets.PHARM.size)}</td>
+      <td class="num">${fmtNum(M.catWallets.PKG.size)}</td>
+      <td class="num" style="border-left:1px solid var(--line);">${fmtNum(M.transactingCards)}</td>
+    </tr>
+    <tr>
+      <td><strong>Avg / transacting wallet</strong></td>
+      <td class="num"><strong>${fmtINR(catAvg.OPD)}</strong></td>
+      <td class="num"><strong>${fmtINR(catAvg.LAB)}</strong></td>
+      <td class="num"><strong>${fmtINR(catAvg.PHARM)}</strong></td>
+      <td class="num"><strong>${fmtINR(catAvg.PKG)}</strong></td>
+      <td class="num" style="border-left:1px solid var(--line);"><strong>${fmtINR(avgPerTransactingWallet)}</strong></td>
+    </tr>
+    <tr>
+      <td>Avg IPD amount</td>
+      <td class="num" colspan="4" style="text-align:right;">Total IPD spend ${fmtINR(M.ipdSpend)} ÷ ${fmtNum(M.ipdUnique)} unique IPDs</td>
+      <td class="num" style="border-left:1px solid var(--line);"><strong>${fmtINR(avgIPD)}</strong></td>
+    </tr>
+  `;
+
+  // ---- Trimester breakdown ----
+  const trims = ['T1','T2','T3','Post'];
+  const trimTotal = trims.reduce((s,t) => s + M.trimSpend[t], 0);
+  const trimTxnTotal = trims.reduce((s,t) => s + M.trimTxns[t], 0);
+  document.getElementById('cmp-trim-body').innerHTML = `
+    <tr>
+      <td>Total spend</td>
+      ${trims.map(t => `<td class="num">${fmtINR(M.trimSpend[t])}</td>`).join('')}
+      <td class="num" style="border-left:1px solid var(--line);">${fmtINR(trimTotal)}</td>
+    </tr>
+    <tr>
+      <td>Transacting wallets</td>
+      ${trims.map(t => `<td class="num">${fmtNum(M.trimWallets[t].size)}</td>`).join('')}
+      <td class="num" style="border-left:1px solid var(--line);">${fmtNum(M.transactingCards)}</td>
+    </tr>
+    <tr>
+      <td><strong>Avg / transacting wallet</strong></td>
+      ${trims.map(t => {
+        const w = M.trimWallets[t].size;
+        return `<td class="num"><strong>${w ? fmtINR(M.trimSpend[t]/w) : '—'}</strong></td>`;
+      }).join('')}
+      <td class="num" style="border-left:1px solid var(--line);"><strong>${fmtINR(avgPerTransactingWallet)}</strong></td>
+    </tr>
+    <tr>
+      <td>Transactions</td>
+      ${trims.map(t => `<td class="num">${fmtNum(M.trimTxns[t])}</td>`).join('')}
+      <td class="num" style="border-left:1px solid var(--line);">${fmtNum(trimTxnTotal)}</td>
+    </tr>
+    <tr>
+      <td>Avg / transaction</td>
+      ${trims.map(t => {
+        const n = M.trimTxns[t];
+        return `<td class="num">${n ? fmtINR(M.trimSpend[t]/n) : '—'}</td>`;
+      }).join('')}
+      <td class="num" style="border-left:1px solid var(--line);">${trimTxnTotal ? fmtINR(trimTotal/trimTxnTotal) : '—'}</td>
+    </tr>
+  `;
+
+  // ---- Avg per transaction · touchpoint × trimester ----
+  const catList = ['OPD','LAB','PHARM'];
+  const catLabels = {OPD:'OPD', LAB:'Lab', PHARM:'Pharmacy'};
+  const catCls = {OPD:'pill-opd', LAB:'pill-lab', PHARM:'pill-pharm'};
+  document.getElementById('cmp-avg-txn-body').innerHTML = catList.map(cat => {
+    const totalCatSpend = trims.reduce((s,t) => s + M.catTrimSpend[cat][t], 0);
+    const totalCatTxn   = trims.reduce((s,t) => s + M.catTrimTxns[cat][t], 0);
+    return `<tr>
+      <td><span class="pill ${catCls[cat]}">${catLabels[cat]}</span></td>
+      ${trims.map(t => {
+        const n = M.catTrimTxns[cat][t];
+        return `<td class="num">${n ? fmtINR(M.catTrimSpend[cat][t]/n) : '—'}</td>`;
+      }).join('')}
+      <td class="num" style="border-left:1px solid var(--line);">${totalCatTxn ? fmtINR(totalCatSpend/totalCatTxn) : '—'}</td>
+    </tr>`;
+  }).join('');
+
+  // ---- Total spend · touchpoint × trimester ----
+  document.getElementById('cmp-total-body').innerHTML = catList.map(cat => {
+    const totalCat = trims.reduce((s,t) => s + M.catTrimSpend[cat][t], 0);
+    return `<tr>
+      <td><span class="pill ${catCls[cat]}">${catLabels[cat]}</span></td>
+      ${trims.map(t => `<td class="num">${fmtINR(M.catTrimSpend[cat][t])}</td>`).join('')}
+      <td class="num" style="border-left:1px solid var(--line);">${fmtINR(totalCat)}</td>
+    </tr>`;
+  }).join('') + `
+    <tr style="border-top:2px solid var(--line);">
+      <td><strong>Total</strong></td>
+      ${trims.map(t => {
+        const colTot = catList.reduce((s,c) => s + M.catTrimSpend[c][t], 0);
+        return `<td class="num"><strong>${fmtINR(colTot)}</strong></td>`;
+      }).join('')}
+      <td class="num" style="border-left:1px solid var(--line);"><strong>${fmtINR(catList.reduce((s,c) => s + trims.reduce((x,t)=>x+M.catTrimSpend[c][t],0), 0))}</strong></td>
+    </tr>`;
+
+  // ---- Onboarding cohort ----
+  const cohorts = ['T1','T2','T3'];
+  const totalCohortSpend = cohorts.reduce((s,t) => s + M.onbCohortSpend[t], 0);
+  const totalCohortWallets = cohorts.reduce((s,t) => s + M.onbCohortWallets[t].size, 0);
+  document.getElementById('cmp-onbcohort-body').innerHTML = `
+    <tr>
+      <td>Onboarded wallets</td>
+      ${cohorts.map(t => `<td class="num">${fmtNum(M.onbCohortSize[t])}</td>`).join('')}
+      <td class="num" style="border-left:1px solid var(--line);">${fmtNum(cohorts.reduce((s,t)=>s+M.onbCohortSize[t],0))}</td>
+    </tr>
+    <tr>
+      <td>Transacting from cohort</td>
+      ${cohorts.map(t => `<td class="num">${fmtNum(M.onbCohortWallets[t].size)}</td>`).join('')}
+      <td class="num" style="border-left:1px solid var(--line);">${fmtNum(totalCohortWallets)}</td>
+    </tr>
+    <tr>
+      <td>Total spend by cohort</td>
+      ${cohorts.map(t => `<td class="num">${fmtINR(M.onbCohortSpend[t])}</td>`).join('')}
+      <td class="num" style="border-left:1px solid var(--line);">${fmtINR(totalCohortSpend)}</td>
+    </tr>
+    <tr>
+      <td><strong>Avg spend per transacting wallet</strong></td>
+      ${cohorts.map(t => {
+        const w = M.onbCohortWallets[t].size;
+        return `<td class="num"><strong>${w ? fmtINR(M.onbCohortSpend[t]/w) : '—'}</strong></td>`;
+      }).join('')}
+      <td class="num" style="border-left:1px solid var(--line);"><strong>${totalCohortWallets ? fmtINR(totalCohortSpend/totalCohortWallets) : '—'}</strong></td>
+    </tr>
+  `;
 }
 
-// Case-insensitive header index resolver
-function makeIdx(headers) {
-  const idx = {};
-  headers.forEach((h,i) => { if (h != null) idx[String(h).trim().toLowerCase()] = i; });
-  return (...names) => {
-    for (const n of names) {
-      const k = n.toLowerCase();
-      if (k in idx) return idx[k];
+/* ============== GOOGLE SHEETS FETCH ============== */
+
+// Extract sheet id from a full url or return as-is
+function extractSheetId(url) {
+  if (!url) return null;
+  const m = url.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+  return m ? m[1] : url.trim();
+}
+
+// Fetch a single tab as an array of rows (2D array, first row = headers)
+async function fetchTab(sheetId, tabName) {
+  const url = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(tabName)}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Failed to fetch tab "${tabName}" (HTTP ${res.status}). Check the sheet is shared as "Anyone with the link · Viewer".`);
+  const text = await res.text();
+  return parseCSV(text);
+}
+
+// Simple CSV parser handling quoted fields with commas/newlines
+function parseCSV(text) {
+  const rows = [];
+  let cur = [];
+  let field = '';
+  let inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQ) {
+      if (c === '"' && text[i+1] === '"') { field += '"'; i++; }
+      else if (c === '"') { inQ = false; }
+      else { field += c; }
+    } else {
+      if (c === '"') { inQ = true; }
+      else if (c === ',') { cur.push(field); field = ''; }
+      else if (c === '\r') { /* skip */ }
+      else if (c === '\n') { cur.push(field); rows.push(cur); cur = []; field = ''; }
+      else { field += c; }
     }
-    return -1;
-  };
-}
-
-function findSheet(wb, patterns) {
-  // patterns is array of regexes/strings. Returns first matching sheet name.
-  for (const name of wb.SheetNames) {
-    const low = name.toLowerCase();
-    for (const p of patterns) {
-      if (p instanceof RegExp) { if (p.test(low)) return name; }
-      else if (low.includes(String(p).toLowerCase())) return name;
-    }
   }
-  return null;
+  if (field.length || cur.length) { cur.push(field); rows.push(cur); }
+  return rows;
 }
 
-function emptyRow() {
-  return new Array(31).fill(0);
-}
+/* ============== AGGREGATION FROM SHEET ============== */
 
-// Trimester index in row for a given spend_type
 const TRIM_OFFSET = { T1: 0, T2: 1, T3: 2, Post: 3 };
 const CAT_BASE_COUNT = { LAB: 3, OPD: 7, PHARM: 11 };
 const CAT_BASE_AMT   = { LAB: 15, OPD: 19, PHARM: 23 };
 
-// Normalize spend_type strings to LAB/OPD/PHARM/IPD/REVERSAL
+function slugify(name) {
+  return String(name || '').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'') || 'unknown';
+}
+function prettyHospName(name) {
+  const s = String(name || '').trim().toLowerCase();
+  return s.split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+}
+function toISODate(v) {
+  if (v == null || v === '') return null;
+  if (v instanceof Date && !isNaN(v)) {
+    return `${v.getFullYear()}-${String(v.getMonth()+1).padStart(2,'0')}-${String(v.getDate()).padStart(2,'0')}`;
+  }
+  const s = String(v).trim();
+  const m1 = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m1) return `${m1[1]}-${String(m1[2]).padStart(2,'0')}-${String(m1[3]).padStart(2,'0')}`;
+  const m2 = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+  if (m2) return `${m2[3]}-${String(m2[2]).padStart(2,'0')}-${String(m2[1]).padStart(2,'0')}`;
+  const d = new Date(s);
+  if (!isNaN(d)) return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  return null;
+}
+function makeIdx(headers) {
+  const idx = {};
+  headers.forEach((h,i) => { if (h != null) idx[String(h).trim().toLowerCase()] = i; });
+  return (...names) => {
+    for (const n of names) { const k = n.toLowerCase(); if (k in idx) return idx[k]; }
+    return -1;
+  };
+}
+function emptyRow() { return new Array(31).fill(0); }
 function normSpendType(s) {
   const v = String(s || '').trim().toUpperCase();
   if (v.startsWith('LAB')) return 'LAB';
@@ -1540,7 +1291,6 @@ function normSpendType(s) {
   if (v === 'REVERSAL') return 'REVERSAL';
   return null;
 }
-
 function normTrim(t) {
   const v = String(t || '').trim();
   if (v === 'T1' || v === 'T2' || v === 'T3') return v;
@@ -1548,56 +1298,42 @@ function normTrim(t) {
   return null;
 }
 
-function aggregateWorkbook(wb) {
-  // ---- 1. Locate sheets ----
-  const txSheetName = findSheet(wb, [/^transaction data$/i, /transaction/i]);
-  const onbSheetName = findSheet(wb, [/^onboarding data$/i, /onboard/i]);
-  const pkgSheetName = findSheet(wb, [/package/i]);
-
-  if (!txSheetName) throw new Error("Couldn't find a 'Transaction Data' sheet (looked for name containing 'transaction').");
-
-  // ---- 2. Read transactions ----
-  const txRows = XLSX.utils.sheet_to_json(wb.Sheets[txSheetName], { header: 1, raw: false, defval: null, cellDates: true });
-  if (txRows.length < 2) throw new Error('Transaction Data sheet is empty.');
+function aggregateFromSheets(txRows, onbRows, pkgRows, forceHospitalName) {
+  if (!txRows || txRows.length < 2) throw new Error('Transaction Data tab is empty or missing.');
 
   const txHeaders = txRows[0];
   const gi = makeIdx(txHeaders);
+  // Hospital = column D (index 3, i.e. "hospital_name")
+  const cHospital = gi('hospital_name');
   const cWallet   = gi('wallet_serial');
-  const cHospital = gi('TRANSACTION HOSPITAL NAME', 'transaction hospital name', 'hospital_name');
+  const cMobile   = gi('customer_mobile');
   const cAmount   = gi('amount');
-  const cSpend    = gi('spend_type', 'SPEND TYPE');
-  const cDate     = gi('Date', 'date');
-  const cTrim     = gi('Transaction Trimester', 'transaction trimester');
-  const cRev      = gi('REVERSAL', 'reversal');
-  const cEDD      = gi('EDD');
-  const cTxnId    = gi('transaction_id', 'TRANSACTION ID');
+  const cSpend    = gi('spend_type');
+  const cDate     = gi('Date','date');
+  const cTrim     = gi('Transaction Trimester','transaction trimester');
+  const cRev      = gi('REVERSAL','reversal');
+  const cTxnId    = gi('transaction_id');
 
   if (cWallet<0 || cHospital<0 || cAmount<0 || cSpend<0 || cDate<0)
-    throw new Error('Missing required columns in Transaction Data (need wallet_serial, hospital, amount, spend_type, date).');
+    throw new Error('Missing required columns in Transaction Data. Need: hospital_name, wallet_serial, amount, spend_type, Date.');
 
-  // First pass: build reversal map by transaction_id (amounts to subtract)
-  const reversalAmt = {};   // txn_id -> reversed amount summed
+  // Reversal map by txn_id
+  const reversalAmt = {};
   const rowsCache = [];
   for (let i = 1; i < txRows.length; i++) {
-    const r = txRows[i];
-    if (!r || r.length === 0) continue;
+    const r = txRows[i]; if (!r || r.length === 0) continue;
     const st = normSpendType(r[cSpend]);
     const amt = Number(r[cAmount]) || 0;
     const tid = cTxnId >= 0 ? r[cTxnId] : null;
     const revFlag = cRev >= 0 ? String(r[cRev] ?? '').trim() : '0';
     if (st === 'REVERSAL') {
       if (tid) reversalAmt[tid] = (reversalAmt[tid] || 0) + amt;
-      continue;  // reversal rows themselves are not transactions
+      continue;
     }
-    // If a row has REVERSAL=1 (full reversal) skip it
     if (revFlag === '1') continue;
     rowsCache.push({ r, st, amt, tid });
   }
 
-  // ---- 3. Aggregate per hospital / per date ----
-  // Structure: perHosp[slug] = { name, daily: {iso: row[31]}, uniqueWalletsByCat: {overall,OPD,LAB,PHARM,Post: Set},
-  //                              stageSpend: {T1,T2,T3,Post}, catStage: {OPD:{T1:{total,wallets:Set},...},...},
-  //                              eddPassed: Set(wallet) }
   const perHosp = {};
   const today = new Date();
   const todayISO = toISODate(today);
@@ -1609,21 +1345,49 @@ function aggregateWorkbook(wb) {
         name: prettyHospName(name),
         daily: {},
         walletsAny: new Set(),
-        walletsByCat: { OPD: new Set(), LAB: new Set(), PHARM: new Set(), Post: new Set() },
-        stageSpend: { T1: 0, T2: 0, T3: 0, Post: 0 },
+        walletsByCat: { OPD:new Set(), LAB:new Set(), PHARM:new Set(), Post:new Set() },
+        stageSpend: { T1:0, T2:0, T3:0, Post:0 },
         catStage: {
-          OPD:   { T1:{total:0,w:new Set()}, T2:{total:0,w:new Set()}, T3:{total:0,w:new Set()}, Post:{total:0,w:new Set()} },
-          LAB:   { T1:{total:0,w:new Set()}, T2:{total:0,w:new Set()}, T3:{total:0,w:new Set()}, Post:{total:0,w:new Set()} },
-          PHARM: { T1:{total:0,w:new Set()}, T2:{total:0,w:new Set()}, T3:{total:0,w:new Set()}, Post:{total:0,w:new Set()} }
+          OPD:  { T1:{total:0,w:new Set()}, T2:{total:0,w:new Set()}, T3:{total:0,w:new Set()}, Post:{total:0,w:new Set()} },
+          LAB:  { T1:{total:0,w:new Set()}, T2:{total:0,w:new Set()}, T3:{total:0,w:new Set()}, Post:{total:0,w:new Set()} },
+          PHARM:{ T1:{total:0,w:new Set()}, T2:{total:0,w:new Set()}, T3:{total:0,w:new Set()}, Post:{total:0,w:new Set()} }
         },
         eddPassed: new Set(),
-        ipdByWallet: {}  // wallet -> {date, total}
+        ipdByPhone: {},  // phone -> {date, total}
+        // For the new comparison metrics:
+        M: {
+          onboardings: 0,
+          transactingCards: new Set(),   // unique wallet_serial across all non-IPD spend
+          txnCount: 0,
+          ipdSpend: 0,
+          ipdUnique: new Set(),          // unique phone with IPD
+          packagesSold: 0,
+          catSpend: { OPD:0, LAB:0, PHARM:0, PKG:0 },
+          catWallets: { OPD:new Set(), LAB:new Set(), PHARM:new Set(), PKG:new Set() },
+          trimSpend: { T1:0, T2:0, T3:0, Post:0 },
+          trimWallets: { T1:new Set(), T2:new Set(), T3:new Set(), Post:new Set() },
+          trimTxns: { T1:0, T2:0, T3:0, Post:0 },
+          catTrimSpend: {
+            OPD:  { T1:0,T2:0,T3:0,Post:0 },
+            LAB:  { T1:0,T2:0,T3:0,Post:0 },
+            PHARM:{ T1:0,T2:0,T3:0,Post:0 }
+          },
+          catTrimTxns: {
+            OPD:  { T1:0,T2:0,T3:0,Post:0 },
+            LAB:  { T1:0,T2:0,T3:0,Post:0 },
+            PHARM:{ T1:0,T2:0,T3:0,Post:0 }
+          },
+          onbTrimByWallet: {},           // wallet -> onboarding trimester ('T1'/'T2'/'T3')
+          onbCohortSize: { T1:0, T2:0, T3:0 },
+          onbCohortSpend: { T1:0, T2:0, T3:0 },
+          onbCohortWallets: { T1:new Set(), T2:new Set(), T3:new Set() }
+        }
       };
     }
     return perHosp[slug];
   }
 
-  // Group rows by txn_id so partial reversals reduce the group amount, not just first row
+  // Group by txn_id
   const byTid = {};
   for (const item of rowsCache) {
     const key = item.tid || `__anon_${Math.random()}`;
@@ -1632,212 +1396,254 @@ function aggregateWorkbook(wb) {
 
   for (const tid of Object.keys(byTid)) {
     const group = byTid[tid];
-    let groupTotal = group.reduce((s,x) => s + x.amt, 0);
+    const groupTotal = group.reduce((s,x)=>s+x.amt,0);
     const revAmt = reversalAmt[tid] || 0;
-    // If full reversal (>= total), skip entirely
     if (revAmt >= groupTotal && revAmt > 0) continue;
     const netTotal = groupTotal - revAmt;
-    // Use the first row's metadata; sum amounts across sub-rows into one txn
     const meta = group[0].r;
-    const hospName = meta[cHospital];
+    const hospName = forceHospitalName || meta[cHospital];
     if (!hospName) continue;
     const h = ensureHosp(hospName);
     const wallet = meta[cWallet];
+    const mobile = cMobile >= 0 ? String(meta[cMobile] || '').trim() : '';
     const iso = toISODate(meta[cDate]);
     if (!iso) continue;
     const st = group[0].st;
-    const trim = normTrim(meta[cTrim]);
+    const trim = normTrim(meta[cTrim]) || 'Post';
 
-    // Ensure day row
     if (!h.daily[iso]) h.daily[iso] = emptyRow();
     const row = h.daily[iso];
 
     if (st === 'IPD') {
-      // Aggregate per wallet: closest txn near EDD; simplification -> sum all IPD txns for that wallet, take latest date
-      if (wallet) {
-        const prev = h.ipdByWallet[wallet];
-        if (!prev) {
-          h.ipdByWallet[wallet] = { date: iso, total: netTotal };
-        } else {
-          prev.total += netTotal;
-          if (iso > prev.date) prev.date = iso;
-        }
+      // Track by phone number for unique IPDs
+      const key = mobile || wallet;
+      if (key) {
+        const prev = h.ipdByPhone[key];
+        if (!prev) h.ipdByPhone[key] = { date: iso, total: netTotal };
+        else { prev.total += netTotal; if (iso > prev.date) prev.date = iso; }
+        h.M.ipdUnique.add(key);
       }
+      h.M.ipdSpend += netTotal;
       continue;
     }
 
     if (!['LAB','OPD','PHARM'].includes(st)) continue;
 
-    // Count transaction (1 per unique txn_id group) and amount into stage slot
-    const t = trim || 'Post';
-    const off = TRIM_OFFSET[t];
+    const off = TRIM_OFFSET[trim];
     row[CAT_BASE_COUNT[st] + off] += 1;
     row[CAT_BASE_AMT[st] + off]   += Math.round(netTotal);
 
-    // Track unique wallets
     if (wallet) {
       h.walletsAny.add(wallet);
       h.walletsByCat[st].add(wallet);
-      if (t === 'Post') h.walletsByCat.Post.add(wallet);
+      if (trim === 'Post') h.walletsByCat.Post.add(wallet);
+      // New metrics
+      h.M.transactingCards.add(wallet);
+      h.M.catWallets[st].add(wallet);
+      h.M.trimWallets[trim].add(wallet);
     }
-
-    // Stage spend + catStage
-    h.stageSpend[t] += netTotal;
-    const cs = h.catStage[st][t];
+    h.M.txnCount += 1;
+    h.M.catSpend[st] += netTotal;
+    h.M.trimSpend[trim] += netTotal;
+    h.M.trimTxns[trim] += 1;
+    h.M.catTrimSpend[st][trim] += netTotal;
+    h.M.catTrimTxns[st][trim] += 1;
+    h.stageSpend[trim] += netTotal;
+    const cs = h.catStage[st][trim];
     cs.total += netTotal;
     if (wallet) cs.w.add(wallet);
   }
 
-  // Roll up IPD into daily rows
+  // Roll IPD into daily rows
   for (const slug of Object.keys(perHosp)) {
     const h = perHosp[slug];
-    for (const w of Object.keys(h.ipdByWallet)) {
-      const rec = h.ipdByWallet[w];
+    for (const w of Object.keys(h.ipdByPhone)) {
+      const rec = h.ipdByPhone[w];
       if (!h.daily[rec.date]) h.daily[rec.date] = emptyRow();
       h.daily[rec.date][27] += 1;
       h.daily[rec.date][28] += Math.round(rec.total);
     }
   }
 
-  // ---- 4. Onboardings from Onboarding Data ----
-  if (onbSheetName) {
-    const oRows = XLSX.utils.sheet_to_json(wb.Sheets[onbSheetName], { header: 1, raw: false, defval: null, cellDates: true });
-    if (oRows.length > 1) {
-      const oh = oRows[0];
-      const gi2 = makeIdx(oh);
-      const cActive = gi2('Maternity_Active_Date', 'maternity active date', 'maternity_active_date');
-      const cDispHosp = gi2('Display_Name', 'display_name', 'Wallet_Hospital_Name', 'wallet_hospital_name');
-      const cCurWeek  = gi2('Current_Week', 'current_week');
-      const cEDDDate  = gi2('EDD_Date', 'edd_date', 'edd');
-      const cWalletO  = gi2('Wallet_Serial', 'wallet_serial');
-      for (let i = 1; i < oRows.length; i++) {
-        const r = oRows[i]; if (!r) continue;
-        const hospName = cDispHosp >= 0 ? r[cDispHosp] : null;
-        if (!hospName) continue;
-        const h = ensureHosp(hospName);
-        const iso = toISODate(cActive >= 0 ? r[cActive] : null);
-        // Trimester from current week (weeks 1-13=T1, 14-27=T2, 28+=T3; adjust if wanted)
-        let trim = null;
-        const wk = Number(r[cCurWeek]);
-        if (!isNaN(wk) && wk > 0) {
-          if (wk <= 13) trim = 'T1';
-          else if (wk <= 27) trim = 'T2';
-          else trim = 'T3';
-        }
-        if (iso && trim) {
-          if (!h.daily[iso]) h.daily[iso] = emptyRow();
-          h.daily[iso][TRIM_OFFSET[trim]] += 1;
-        }
-        // EDD passed check
-        const eddISO = toISODate(cEDDDate >= 0 ? r[cEDDDate] : null);
-        if (eddISO && eddISO < todayISO) {
-          const w = cWalletO >= 0 ? r[cWalletO] : null;
-          if (w) h.eddPassed.add(w);
-        }
+  // ---- Onboarding sheet ----
+  if (onbRows && onbRows.length > 1) {
+    const oh = onbRows[0];
+    const gi2 = makeIdx(oh);
+    const cActive = gi2('Maternity_Active_Date','maternity active date','maternity_active_date');
+    const cDispHosp = gi2('Display_Name','display_name','Wallet_Hospital_Name','wallet_hospital_name');
+    const cCurWeek  = gi2('Current_Week','current_week');
+    const cEDDDate  = gi2('EDD_Date','edd_date','edd');
+    const cWalletO  = gi2('Wallet_Serial','wallet_serial');
+    for (let i = 1; i < onbRows.length; i++) {
+      const r = onbRows[i]; if (!r) continue;
+      const hospName = forceHospitalName || (cDispHosp >= 0 ? r[cDispHosp] : null);
+      if (!hospName) continue;
+      const h = ensureHosp(hospName);
+      const iso = toISODate(cActive >= 0 ? r[cActive] : null);
+      let trim = null;
+      const wk = Number(r[cCurWeek]);
+      if (!isNaN(wk) && wk > 0) {
+        if (wk <= 13) trim = 'T1';
+        else if (wk <= 27) trim = 'T2';
+        else trim = 'T3';
       }
-    }
-  }
-
-  // ---- 5. Packages sheet ----
-  if (pkgSheetName) {
-    const pRows = XLSX.utils.sheet_to_json(wb.Sheets[pkgSheetName], { header: 1, raw: false, defval: null, cellDates: true });
-    if (pRows.length > 1) {
-      const ph = pRows[0];
-      const gi3 = makeIdx(ph);
-      const cPHosp  = gi3('TRANSACTION HOSPITAL NAME', 'transaction hospital name', 'hospital_name', 'WALLET HOSPITAL NAME');
-      const cPAmt   = gi3('AMOUNT', 'amount');
-      const cPDate  = gi3('DATE', 'date');
-      for (let i = 1; i < pRows.length; i++) {
-        const r = pRows[i]; if (!r) continue;
-        const hospName = cPHosp >= 0 ? r[cPHosp] : null;
-        const amt = Number(r[cPAmt]) || 0;
-        const iso = toISODate(cPDate >= 0 ? r[cPDate] : null);
-        if (!hospName || !iso) continue;
-        const h = ensureHosp(hospName);
+      if (iso && trim) {
         if (!h.daily[iso]) h.daily[iso] = emptyRow();
-        if (amt > 0) {
-          h.daily[iso][29] += 1;
-          h.daily[iso][30] += Math.round(amt);
-        } else if (amt < 0) {
-          // refund - net
-          h.daily[iso][30] += Math.round(amt);
-        }
+        h.daily[iso][TRIM_OFFSET[trim]] += 1;
+        h.M.onbCohortSize[trim] += 1;
+        h.M.onboardings += 1;
+      }
+      const w = cWalletO >= 0 ? r[cWalletO] : null;
+      if (w && trim) h.M.onbTrimByWallet[w] = trim;
+      const eddISO = toISODate(cEDDDate >= 0 ? r[cEDDDate] : null);
+      if (eddISO && eddISO < todayISO && w) h.eddPassed.add(w);
+    }
+  }
+
+  // ---- Packages sheet ----
+  if (pkgRows && pkgRows.length > 1) {
+    const ph = pkgRows[0];
+    const gi3 = makeIdx(ph);
+    const cPHosp  = gi3('hospital_name','TRANSACTION HOSPITAL NAME','transaction hospital name','WALLET HOSPITAL NAME');
+    const cPAmt   = gi3('AMOUNT','amount');
+    const cPDate  = gi3('DATE','date');
+    const cPWallet = gi3('wallet_serial','WALLET SERIAL');
+    for (let i = 1; i < pkgRows.length; i++) {
+      const r = pkgRows[i]; if (!r) continue;
+      const hospName = forceHospitalName || (cPHosp >= 0 ? r[cPHosp] : null);
+      const amt = Number(cPAmt >= 0 ? r[cPAmt] : 0) || 0;
+      const iso = toISODate(cPDate >= 0 ? r[cPDate] : null);
+      const wallet = cPWallet >= 0 ? r[cPWallet] : null;
+      if (!hospName || !iso) continue;
+      const h = ensureHosp(hospName);
+      if (!h.daily[iso]) h.daily[iso] = emptyRow();
+      if (amt > 0) {
+        h.daily[iso][29] += 1;
+        h.daily[iso][30] += Math.round(amt);
+        h.M.packagesSold += 1;
+        h.M.catSpend.PKG += amt;
+        if (wallet) h.M.catWallets.PKG.add(wallet);
+      } else if (amt < 0) {
+        h.daily[iso][30] += Math.round(amt);
+        h.M.catSpend.PKG += amt;
       }
     }
   }
 
-  // ---- 6. Build final globals ----
-  const newDaily = {};
-  const newAvg = {};
-  const newUnique = {};
-  const newStage = {};
-  const newEDD = {};
-  const newHospNames = {};
-
+  // Compute onboarding cohort spend (post-hoc: for each transacting wallet, find onboarding trim and add its total spend to that cohort)
   for (const slug of Object.keys(perHosp)) {
     const h = perHosp[slug];
-    // Sort daily by date
+    // Wallet -> total spend across non-IPD categories
+    const walletTotals = {};
+    for (const cat of ['OPD','LAB','PHARM']) {
+      for (const trim of ['T1','T2','T3','Post']) {
+        // catStage entries contain totals but not per-wallet; we can iterate txns via daily is complex.
+      }
+    }
+    // Simpler: recompute per-wallet from catStage.w sets by adding wallet's OWN txns.
+    // Better: iterate byTid again lightly — but we don't have wallet totals stored. Rebuild:
+  }
+
+  // Second pass to compute wallet totals for cohort spend
+  for (const tid of Object.keys(byTid)) {
+    const group = byTid[tid];
+    const groupTotal = group.reduce((s,x)=>s+x.amt,0);
+    const revAmt = reversalAmt[tid] || 0;
+    if (revAmt >= groupTotal && revAmt > 0) continue;
+    const netTotal = groupTotal - revAmt;
+    const meta = group[0].r;
+    const hospName = forceHospitalName || meta[cHospital];
+    if (!hospName) continue;
+    const h = perHosp[slugify(hospName)];
+    if (!h) continue;
+    const wallet = meta[cWallet];
+    const st = group[0].st;
+    if (!['LAB','OPD','PHARM'].includes(st)) continue;
+    const onbT = wallet ? h.M.onbTrimByWallet[wallet] : null;
+    if (onbT && ['T1','T2','T3'].includes(onbT)) {
+      h.M.onbCohortSpend[onbT] += netTotal;
+      if (wallet) h.M.onbCohortWallets[onbT].add(wallet);
+    }
+  }
+
+  // ---- Build final globals ----
+  const newDaily = {}, newAvg = {}, newUnique = {}, newStage = {}, newEDD = {}, newHospNames = {}, newMetrics = {};
+  for (const slug of Object.keys(perHosp)) {
+    const h = perHosp[slug];
     const sortedKeys = Object.keys(h.daily).sort();
     const sortedDaily = {};
     for (const k of sortedKeys) sortedDaily[k] = h.daily[k];
     newDaily[slug] = sortedDaily;
     newHospNames[slug] = h.name;
-
     newUnique[slug] = {
-      overall: h.walletsAny.size,
-      OPD:   h.walletsByCat.OPD.size,
-      LAB:   h.walletsByCat.LAB.size,
-      PHARM: h.walletsByCat.PHARM.size,
-      Post:  h.walletsByCat.Post.size
+      overall: h.walletsAny.size, OPD: h.walletsByCat.OPD.size,
+      LAB: h.walletsByCat.LAB.size, PHARM: h.walletsByCat.PHARM.size, Post: h.walletsByCat.Post.size
     };
     newStage[slug] = {
-      T1: Math.round(h.stageSpend.T1),
-      T2: Math.round(h.stageSpend.T2),
-      T3: Math.round(h.stageSpend.T3),
-      Post: Math.round(h.stageSpend.Post)
+      T1: Math.round(h.stageSpend.T1), T2: Math.round(h.stageSpend.T2),
+      T3: Math.round(h.stageSpend.T3), Post: Math.round(h.stageSpend.Post)
     };
     newAvg[slug] = { OPD:{}, LAB:{}, PHARM:{} };
     for (const cat of ['OPD','LAB','PHARM']) {
       for (const t of ['T1','T2','T3','Post']) {
         const cs = h.catStage[cat][t];
-        newAvg[slug][cat][t] = {
-          total: Math.round(cs.total),
-          wallets: cs.w.size,
-          avg: cs.w.size ? Math.round(cs.total / cs.w.size) : 0
-        };
+        newAvg[slug][cat][t] = { total: Math.round(cs.total), wallets: cs.w.size, avg: cs.w.size ? Math.round(cs.total/cs.w.size) : 0 };
       }
     }
     newEDD[slug] = h.eddPassed.size;
+
+    // Metrics (page 2)
+    const M = h.M;
+    newMetrics[slug] = {
+      onboardings: M.onboardings,
+      transactingCards: M.transactingCards.size,
+      txnCount: M.txnCount,
+      ipdSpend: Math.round(M.ipdSpend),
+      ipdUnique: M.ipdUnique.size,
+      eddPassed: h.eddPassed.size,
+      packagesSold: M.packagesSold,
+      catSpend: {
+        OPD: Math.round(M.catSpend.OPD),
+        LAB: Math.round(M.catSpend.LAB),
+        PHARM: Math.round(M.catSpend.PHARM),
+        PKG: Math.round(M.catSpend.PKG)
+      },
+      catWallets: M.catWallets,  // Sets kept for .size
+      trimSpend: { T1: Math.round(M.trimSpend.T1), T2: Math.round(M.trimSpend.T2), T3: Math.round(M.trimSpend.T3), Post: Math.round(M.trimSpend.Post) },
+      trimWallets: M.trimWallets,
+      trimTxns: M.trimTxns,
+      catTrimSpend: M.catTrimSpend,
+      catTrimTxns: M.catTrimTxns,
+      onbCohortSize: M.onbCohortSize,
+      onbCohortSpend: { T1: Math.round(M.onbCohortSpend.T1), T2: Math.round(M.onbCohortSpend.T2), T3: Math.round(M.onbCohortSpend.T3) },
+      onbCohortWallets: M.onbCohortWallets
+    };
   }
 
-  return { newDaily, newAvg, newUnique, newStage, newEDD, newHospNames };
+  return { newDaily, newAvg, newUnique, newStage, newEDD, newHospNames, newMetrics };
 }
 
 function applyAggregatedData(agg) {
   HOSPITAL_DAILY = agg.newDaily;
-  // Preserve slug names; also update legacy KIMS_DAILY / OLIVE_DAILY globals to first two
-  KIMS_DAILY  = HOSPITAL_DAILY.kims_gachi || HOSPITAL_DAILY[Object.keys(HOSPITAL_DAILY)[0]] || {};
-  OLIVE_DAILY = HOSPITAL_DAILY.olive || HOSPITAL_DAILY[Object.keys(HOSPITAL_DAILY)[1] || Object.keys(HOSPITAL_DAILY)[0]] || {};
+  const slugs = Object.keys(HOSPITAL_DAILY);
+  KIMS_DAILY  = HOSPITAL_DAILY[slugs[0]] || {};
+  OLIVE_DAILY = HOSPITAL_DAILY[slugs[1]] || {};
   AVG_SPEND_DATA = agg.newAvg;
   UNIQUE_WALLETS = agg.newUnique;
   SPEND_BY_STAGE = agg.newStage;
   EDD_PASSED = agg.newEDD;
   HOSP_NAMES = agg.newHospNames;
+  HOSP_METRICS = agg.newMetrics;
 
-  // Repopulate hospital dropdown
   const sel = document.getElementById('hospital');
-  const slugs = Object.keys(HOSPITAL_DAILY).filter(k => Object.keys(HOSPITAL_DAILY[k]).length > 0);
-  sel.innerHTML = slugs.map(s => `<option value="${s}">${HOSP_NAMES[s] || s}</option>`).join('');
-
-  // Reset state to a valid hospital
-  if (!slugs.includes(state.hospital)) state.hospital = slugs[0];
+  const withData = slugs.filter(k => Object.keys(HOSPITAL_DAILY[k]).length > 0);
+  sel.innerHTML = withData.map(s => `<option value="${s}">${HOSP_NAMES[s] || s}</option>`).join('');
+  if (!withData.includes(state.hospital)) state.hospital = withData[0];
   sel.value = state.hospital;
 
-  // Update badge count
   const badge = document.querySelector('.badge');
-  if (badge) badge.textContent = `Live Data · ${slugs.length} Hospital${slugs.length===1?'':'s'}`;
+  if (badge) badge.textContent = `Live Data · ${withData.length} Hospital${withData.length===1?'':'s'}`;
 
-  // Refresh getDayData to support any hospital
   window.getDayData = function(hospital, date) {
     const src = HOSPITAL_DAILY[hospital];
     if (!src) return emptyDay();
@@ -1848,49 +1654,203 @@ function applyAggregatedData(agg) {
   window.getDateRange = function(hospital) {
     const src = HOSPITAL_DAILY[hospital] || {};
     const keys = Object.keys(src).sort();
-    if (keys.length === 0) {
-      const now = new Date();
-      return { earliest: now, latest: now };
-    }
+    if (keys.length === 0) { const now = new Date(); return { earliest: now, latest: now }; }
     return { earliest: isoToDate(keys[0]), latest: isoToDate(keys[keys.length-1]) };
   };
 
-  // Re-init bounds and re-render everything
   const {latest} = getDateRange(state.hospital);
   state.currentDay = latest;
   applyHospitalBounds();
   renderDaily();
-  if (document.getElementById('page-compare').classList.contains('active')) renderCompare();
+  renderCompare();
 }
 
-// Wire up upload button
-document.getElementById('excel-upload').addEventListener('change', async (ev) => {
-  const file = ev.target.files[0];
-  if (!file) return;
-  const label = document.getElementById('upload-label');
-  const status = document.getElementById('upload-status');
-  label.classList.add('working');
-  label.textContent = 'Processing…';
-  status.className = 'upload-status show';
-  status.textContent = `Reading ${file.name}…`;
-  try {
-    const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf, { cellDates: true });
-    const agg = aggregateWorkbook(wb);
-    applyAggregatedData(agg);
-    const slugs = Object.keys(HOSPITAL_DAILY);
-    status.className = 'upload-status show ok';
-    status.innerHTML = `✓ Loaded ${file.name} — <strong>${slugs.length}</strong> hospital(s): ${slugs.map(s=>HOSP_NAMES[s]).join(', ')}. Dashboard refreshed.`;
-  } catch (err) {
-    console.error(err);
-    status.className = 'upload-status show err';
-    status.textContent = `✗ ${err.message || 'Failed to parse file'}`;
-  } finally {
-    label.classList.remove('working');
-    label.textContent = 'Upload Excel';
-    ev.target.value = '';  // allow re-uploading same file
+/* ============== MULTI-SHEET WIRING ============== */
+
+// Configuration list: [{name, url}]. Persisted in URL hash.
+let HOSPITAL_CONFIG = [];
+
+function encodeConfigToHash(list) {
+  if (!list.length) return '';
+  // Format: h=Name1|url1||Name2|url2
+  const parts = list.map(x => encodeURIComponent(x.name) + '|' + encodeURIComponent(x.url));
+  return '#h=' + parts.join('||');
+}
+function decodeHashToConfig() {
+  const h = location.hash || '';
+  if (!h.startsWith('#h=')) return [];
+  const raw = h.slice(3);
+  return raw.split('||').filter(Boolean).map(seg => {
+    const [n, u] = seg.split('|');
+    return { name: decodeURIComponent(n || ''), url: decodeURIComponent(u || '') };
+  }).filter(x => x.name && x.url);
+}
+function saveConfigToHash() {
+  const newHash = encodeConfigToHash(HOSPITAL_CONFIG);
+  // Use replaceState to avoid polluting history
+  history.replaceState(null, '', location.pathname + location.search + newHash);
+}
+
+// Aggregation buckets that can be merged across hospitals.
+function mergeAgg(target, src) {
+  // src has the shape returned by aggregateFromSheets. Its slug keys are per-hospital.
+  for (const slug of Object.keys(src.newDaily)) {
+    target.newDaily[slug] = src.newDaily[slug];
+    target.newAvg[slug] = src.newAvg[slug];
+    target.newUnique[slug] = src.newUnique[slug];
+    target.newStage[slug] = src.newStage[slug];
+    target.newEDD[slug] = src.newEDD[slug];
+    target.newHospNames[slug] = src.newHospNames[slug];
+    target.newMetrics[slug] = src.newMetrics[slug];
   }
+}
+function emptyMergedAgg() {
+  return { newDaily:{}, newAvg:{}, newUnique:{}, newStage:{}, newEDD:{}, newHospNames:{}, newMetrics:{} };
+}
+
+async function fetchOneHospital(cfg) {
+  const id = extractSheetId(cfg.url);
+  if (!id) throw new Error('Bad URL: ' + cfg.url);
+  const [tx, onb, pkg] = await Promise.all([
+    fetchTab(id, 'Transaction Data'),
+    fetchTab(id, 'Onboarding Data').catch(e => { console.warn(`[${cfg.name}] Onboarding Data missing:`, e.message); return null; }),
+    fetchTab(id, 'Packages').catch(e => { console.warn(`[${cfg.name}] Packages missing:`, e.message); return null; })
+  ]);
+  // Force the hospital label (one sheet = one hospital)
+  return aggregateFromSheets(tx, onb, pkg, cfg.name);
+}
+
+async function reloadAll() {
+  const status = document.getElementById('upload-status');
+  if (!HOSPITAL_CONFIG.length) {
+    status.className = 'upload-status show';
+    status.textContent = 'No hospitals configured yet — click "Manage hospitals" to add one.';
+    return;
+  }
+  status.className = 'upload-status show';
+  status.textContent = `Loading ${HOSPITAL_CONFIG.length} hospital sheet(s)…`;
+
+  const merged = emptyMergedAgg();
+  const rowResults = new Array(HOSPITAL_CONFIG.length).fill(null);
+
+  await Promise.all(HOSPITAL_CONFIG.map(async (cfg, i) => {
+    try {
+      const agg = await fetchOneHospital(cfg);
+      mergeAgg(merged, agg);
+      rowResults[i] = { ok: true, name: cfg.name };
+    } catch (err) {
+      console.error(cfg.name, err);
+      rowResults[i] = { ok: false, name: cfg.name, msg: err.message };
+    }
+  }));
+
+  const okCount = rowResults.filter(r => r && r.ok).length;
+  const errCount = rowResults.filter(r => r && !r.ok).length;
+
+  if (okCount === 0) {
+    status.className = 'upload-status show err';
+    status.innerHTML = `✗ Failed to load any hospitals. ${rowResults.filter(r=>!r.ok).map(r=>`<strong>${r.name}</strong>: ${r.msg}`).join(' · ')}`;
+    return;
+  }
+
+  applyAggregatedData(merged);
+
+  if (errCount) {
+    status.className = 'upload-status show err';
+    status.innerHTML = `⚠ Loaded ${okCount} · Failed ${errCount}: ${rowResults.filter(r=>!r.ok).map(r=>`<strong>${r.name}</strong> (${r.msg})`).join(', ')}`;
+  } else {
+    status.className = 'upload-status show ok';
+    status.innerHTML = `✓ Loaded ${okCount} hospital${okCount===1?'':'s'}: ${rowResults.map(r=>r.name).join(', ')}`;
+  }
+  renderManagePanel();
+}
+
+/* ---- Manage panel UI ---- */
+
+function renderManagePanel() {
+  const tbody = document.getElementById('manage-body');
+  if (!tbody) return;
+  if (HOSPITAL_CONFIG.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="3" style="color:var(--ink-soft); font-style:italic; text-align:center; padding:20px;">No hospitals added yet. Add one below.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = HOSPITAL_CONFIG.map((cfg, i) => `
+    <tr data-i="${i}">
+      <td><input type="text" class="edit-name" value="${escapeHtml(cfg.name)}"></td>
+      <td><input type="text" class="edit-url" value="${escapeHtml(cfg.url)}"></td>
+      <td><button class="rm-btn" data-rm="${i}">Remove</button></td>
+    </tr>
+  `).join('');
+  // Wire remove
+  tbody.querySelectorAll('.rm-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const i = Number(btn.dataset.rm);
+      HOSPITAL_CONFIG.splice(i, 1);
+      saveConfigToHash();
+      renderManagePanel();
+    });
+  });
+  // Wire edit-on-blur
+  tbody.querySelectorAll('.edit-name, .edit-url').forEach(inp => {
+    inp.addEventListener('change', () => {
+      const tr = inp.closest('tr');
+      const i = Number(tr.dataset.i);
+      const nameV = tr.querySelector('.edit-name').value.trim();
+      const urlV  = tr.querySelector('.edit-url').value.trim();
+      if (nameV && urlV) {
+        HOSPITAL_CONFIG[i] = { name: nameV, url: urlV };
+        saveConfigToHash();
+      }
+    });
+  });
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+/* ---- Wire UI ---- */
+
+document.getElementById('manage-btn').addEventListener('click', () => {
+  const panel = document.getElementById('manage-panel');
+  panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+  if (panel.style.display === 'block') renderManagePanel();
 });
+document.getElementById('manage-close').addEventListener('click', () => {
+  document.getElementById('manage-panel').style.display = 'none';
+});
+document.getElementById('add-btn').addEventListener('click', () => {
+  const name = document.getElementById('add-name').value.trim();
+  const url = document.getElementById('add-url').value.trim();
+  if (!name || !url) {
+    const s = document.getElementById('upload-status');
+    s.className = 'upload-status show err';
+    s.textContent = 'Both hospital name and URL are required.';
+    return;
+  }
+  HOSPITAL_CONFIG.push({ name, url });
+  saveConfigToHash();
+  document.getElementById('add-name').value = '';
+  document.getElementById('add-url').value = '';
+  renderManagePanel();
+});
+document.getElementById('reload-all-btn').addEventListener('click', reloadAll);
+
+
+// Boot: read config from URL hash, then load everything
+(function boot() {
+  HOSPITAL_CONFIG = decodeHashToConfig();
+  if (HOSPITAL_CONFIG.length) {
+    reloadAll();
+  } else {
+    // Show the panel so the user knows to add something
+    const status = document.getElementById('upload-status');
+    status.className = 'upload-status show';
+    status.innerHTML = 'No hospitals configured. Click <strong>Manage hospitals</strong> above to add your first Google Sheet.';
+  }
+})();
+
+
 
 
 applyHospitalBounds();
